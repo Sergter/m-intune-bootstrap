@@ -3,7 +3,7 @@
 Use these steps on a fresh Ubuntu 24.04 install.
 
 ## Get the repo onto the machine
-
+ 
 ```bash
 # 1. Install the minimum package needed if you plan to clone with git.
 sudo apt update && sudo apt install -y git
