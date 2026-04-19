@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+BASE_CONFIG="$HOME/.gitconfig.m-intune-bootstrap-base"
+
+ensure_git_include() {
+  local include_path="$1"
+
+  if ! git config --global --get-all include.path 2>/dev/null | grep -Fxq "$include_path"; then
+    git config --global --add include.path "$include_path"
+  fi
+}
+
+# Install GCM and write the shared Git defaults that used to live in the
+# yadm-managed global config. User-specific identity and ADO org settings are
+# handled later by ./post-intune.
+if [[ ! -x /usr/local/bin/git-credential-manager ]]; then
+  curl -fsSL https://aka.ms/gcm/linux-install-source.sh | sh
+fi
+
+cat >"$BASE_CONFIG" <<'EOF'
+[credential]
+  credentialStore = gpg
+  azreposCredentialType = oauth
+  helper =
+  helper = /usr/local/bin/git-credential-manager
+[credential "https://dev.azure.com"]
+  useHttpPath = true
+[pull]
+  rebase = true
+[credential "https://github.com"]
+  provider = github
+  gitHubAuthModes = browser,device
+EOF
+
+ensure_git_include "$BASE_CONFIG"

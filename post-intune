@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+USER_CONFIG="$HOME/.gitconfig.m-intune-bootstrap-user"
+BASE_CONFIG="$HOME/.gitconfig.m-intune-bootstrap-base"
+AZURE_AUTHORITY="https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47"
+git_name="${GIT_USER_NAME:-}"
+git_email="${GIT_USER_EMAIL:-}"
+ado_org="${ADO_ORG:-}"
+
+usage() {
+  cat <<'EOF'
+Usage: bash ./post-intune [--name "Your Name"] [--email alias@microsoft.com] [--ado-org your-org]
+
+Writes the user-specific global Git settings that cannot be determined during bootstrap.
+
+Options:
+  --name      Git user.name value
+  --email     Git user.email value
+  --ado-org   Azure DevOps organization name
+  --help      Show this help text
+
+Environment variables:
+  GIT_USER_NAME
+  GIT_USER_EMAIL
+  ADO_ORG
+EOF
+}
+
+ensure_git_include() {
+  local include_path="$1"
+
+  if ! git config --global --get-all include.path 2>/dev/null | grep -Fxq "$include_path"; then
+    git config --global --add include.path "$include_path"
+  fi
+}
+
+prompt_if_empty() {
+  local var_name="$1"
+  local prompt_text="$2"
+
+  if [[ -z "${!var_name}" ]]; then
+    read -r -p "$prompt_text: " "$var_name"
+  fi
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --name)
+      git_name="$2"
+      shift 2
+      ;;
+    --email)
+      git_email="$2"
+      shift 2
+      ;;
+    --ado-org)
+      ado_org="$2"
+      shift 2
+      ;;
+    --help|-h)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown argument: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+if [[ ! -x /usr/local/bin/git-credential-manager ]]; then
+  echo "git-credential-manager is not installed. Run 'bash ./bootstrap' first." >&2
+  exit 1
+fi
+
+if [[ ! -f "$BASE_CONFIG" ]]; then
+  echo "Base Git config is missing. Run 'bash ./bootstrap' or 'bash ./bootstrap.d/50-git-and-gcm' first." >&2
+  exit 1
+fi
+
+prompt_if_empty git_name "Git user name"
+prompt_if_empty git_email "Git email"
+prompt_if_empty ado_org "Azure DevOps org"
+
+ado_org="${ado_org#https://dev.azure.com/}"
+ado_org="${ado_org#azrepos:org/}"
+ado_org="${ado_org%/}"
+
+if [[ -z "$git_name" || -z "$git_email" || -z "$ado_org" ]]; then
+  echo "Name, email, and Azure DevOps org are required." >&2
+  exit 1
+fi
+
+cat >"$USER_CONFIG" <<EOF
+[user]
+	name = $git_name
+	email = $git_email
+[credential "azrepos:org/$ado_org"]
+	azureAuthority = $AZURE_AUTHORITY
+	username = $git_email
+EOF
+
+ensure_git_include "$USER_CONFIG"
+
+echo "Wrote $USER_CONFIG"
+echo "Git is now configured for $git_email and Azure DevOps org '$ado_org'."
+echo "GCM will prompt in the browser the first time GitHub or Azure DevOps auth is needed."

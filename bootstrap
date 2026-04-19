@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+
+# Run each file in the sibling bootstrap.d directory in sorted order.
+# Invoke child files with bash so a plain git checkout works even if the
+# executable bit was not preserved.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+BOOTSTRAP_D="$SCRIPT_DIR/$(basename -- "${BASH_SOURCE[0]}").d"
+
+if [[ ! -d "$BOOTSTRAP_D" ]]; then
+    echo "Error: bootstrap directory '$BOOTSTRAP_D' not found" >&2
+    exit 1
+fi
+
+declare -a bootstraps=()
+while IFS= read -r bootstrap; do
+    if [[ ! "$bootstrap" =~ "##" && ! "$bootstrap" =~ ~$ ]]; then
+        bootstraps+=("$bootstrap")
+    fi
+done < <(find -L "$BOOTSTRAP_D" -type f | sort)
+
+for bootstrap in "${bootstraps[@]}"; do
+    if ! bash "$bootstrap"; then
+        echo "Error: bootstrap '$bootstrap' failed" >&2
+        exit 1
+    fi
+done
